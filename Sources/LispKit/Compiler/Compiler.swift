@@ -69,8 +69,10 @@ public final class Compiler {
   /// Instruction sequence
   private var instructions: Instructions = []
   
-  /// Directory of the current source file
-  internal private(set) var sourceDirectory: String
+  /// Directory of the current source file. The current directory is only determined when it is
+  /// needed, since this is slow compared to compiling a small expression.
+  internal private(set) lazy var sourceDirectory: String =
+    self.context.fileHandler.currentDirectoryPath
   
   /// Parent compiler (needed since `Compiler` objects are nested, e.g. if nested
   /// functions get compiled)
@@ -87,7 +89,6 @@ public final class Compiler {
     self.rulesEnv = rulesEnv
     self.checkpointer = cp
     self.arguments = nil
-    self.sourceDirectory = env.environment!.context.fileHandler.currentDirectoryPath
     self.captures = CaptureGroup(owner: self, parent: env.bindingGroup?.owner.captures)
   }
   
@@ -1012,13 +1013,16 @@ public final class Compiler {
       self.emit(.pushVoid)
       return false
     }
-    // Override the source directory if the code comes from a different file
-    let oldDir = self.sourceDirectory
+    // Override the source directory if the code comes from a different file. Otherwise, do not
+    // access it, since this might determine the current directory.
+    let oldDir = inDirectory == nil ? nil : self.sourceDirectory
     if let dir = inDirectory {
       self.sourceDirectory = dir
     }
     defer {
-      self.sourceDirectory = oldDir
+      if let dir = oldDir {
+        self.sourceDirectory = dir
+      }
     }
     // Partially expand expressions in the sequence
     var next = expr
